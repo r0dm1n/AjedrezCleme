@@ -98,7 +98,6 @@ main { max-width: 1180px; margin: 0 auto; padding: 28px 20px 40px; }
 /* ---------- inicio ---------- */
 .hello { display: grid; grid-template-columns: 1fr minmax(280px, 380px); gap: 24px; align-items: end; margin-bottom: 22px; }
 .hello h1 { font-size: clamp(36px, 5.4vw, 58px); font-weight: 700; color: var(--night); letter-spacing: -.03em; }
-.dedic { font-size: 14px; color: var(--ink-soft); font-weight: 500; margin-bottom: 4px; }
 .progress-card { background: var(--paper); border-radius: var(--r-md); padding: 16px 18px; box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line); }
 .progress-card .bar { height: 8px; border-radius: 99px; background: var(--soft); overflow: hidden; }
 .progress-card .bar i { display: block; height: 100%; min-width: 8px; background: linear-gradient(90deg, var(--gold), #FFD34D); border-radius: 99px; }
@@ -382,6 +381,16 @@ body { touch-action: manipulation; }
 .hoy .box { font-weight: 700; font-size: 14px; color: var(--night); }
 .hoy .ahora a { box-shadow: inset 0 0 0 2px var(--gold); }
 @media (max-width: 760px) { .hoy .btn { width: 100%; justify-content: space-between; } }
+
+/* ---------- entrada con clave (entrada.js) */
+.entrada { max-width: 360px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; padding: 24px; display: grid; align-content: center; justify-items: center; gap: 12px; text-align: center; }
+.entrada h1 { margin: 0; font-size: 1.8rem; }
+.entrada-dib { width: 104px; padding: 14px; border-radius: 24px; background: var(--night); } .entrada-dib img { display: block; width: 100%; }
+.entrada input { width: 100%; padding: 14px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--paper); color: inherit; font: inherit; font-size: 20px; text-align: center; }
+.entrada p { margin: 0; min-height: 1.5em; color: var(--red); }
+.entrada .btn { width: 100%; justify-content: center; }
+.con-entrada #main { display: none; }
+@media (max-height: 480px) { .entrada { gap: 8px; padding: 12px 24px; } .entrada-dib { display: none; } }
 
 </style>
 <script>if("serviceWorker" in navigator){addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))}if(navigator.storage&&navigator.storage.persist){navigator.storage.persist().catch(()=>{})}</script>
@@ -5318,6 +5327,31 @@ const Instalar = (() => {
   return { puesta, como, puede: () => !!ev, pide: async () => { const e = ev; ev = null; if (e) { e.prompt(); await e.userChoice.catch(() => {}); } avisa(); }, cuando: f => { avisa = f; } };
 })();
 
+// La entrada de Ajedrez y DJ: pide una clave fácil una vez en cada aparato y después abre siempre, también sin señal.
+// Es solo una puerta: la clave está a la vista en este archivo. El progreso en internet no depende de ella, sino del código al azar de nube.js.
+const Entrada = (() => {
+  const K = 'puerta-clemente', CLAVE = 'clemente';
+  const limpia = s => s.normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const puesta = () => { try { return localStorage.getItem(K) === 'si'; } catch (_) { return false; } };
+  // si ya se puso, parte de inmediato. `dibujo` es el adorno de cada app, en HTML
+  function pide(titulo, dibujo, parte) {
+    if (puesta()) return parte();
+    const f = document.createElement('form'); f.className = 'entrada';
+    f.innerHTML = `<div class="entrada-dib" aria-hidden="true">${dibujo}</div><h1>${titulo}</h1><label for="entrada-k">Escribe la clave para entrar</label>
+      <input id="entrada-k" type="text" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-describedby="entrada-e"><p id="entrada-e" role="alert"></p><button class="btn primary big">Entrar</button>`;
+    const k = f.querySelector('input'), e = f.querySelector('#entrada-e');
+    k.oninput = () => { e.textContent = ''; };
+    f.onsubmit = ev => {
+      ev.preventDefault(); const v = limpia(k.value);
+      if (v !== CLAVE) { e.textContent = v ? 'Esa no es la clave. Prueba otra vez.' : 'Escribe la clave.'; k.focus(); k.select(); return; }
+      try { localStorage.setItem(K, 'si'); } catch (_) { /* sin guardado: abre igual y la pedirá la próxima vez */ }
+      k.blur(); f.remove(); document.body.classList.remove('con-entrada'); parte();
+    };
+    document.body.classList.add('con-entrada'); document.body.prepend(f); if (matchMedia('(hover: hover)').matches) k.focus();
+  }
+  return { pide, puesta };
+})();
+
 // =============================================================
 //  La Academia de Ajedrez de Clemente — aplicación
 // =============================================================
@@ -5967,7 +6001,7 @@ function pageHome() {
   const starTotal = Object.values(Store.data.lessons).reduce((a, b) => a + b, 0);
   const stat = (n, label, icon) => h('div', 'stat', h('span', 'stat-ic', icon), h('b', null, String(n)), h('small', null, label));
   m.append(h('div', 'hello',
-    h('div', null, h('p', 'dedic', 'Para Clemente Contreras López'), h('h1', null, '¡Hola, Clemente!')),
+    h('div', null, h('h1', null, '¡Hola, Clemente!')),
     h('div', 'progress-card',
       h('div', 'bar', h('i', { style: 'width:' + Math.round(doneCount / LESSONS.length * 100) + '%' })),
       h('div', 'stats',
@@ -6647,7 +6681,7 @@ function pagePlan() {
   m.append(h('h2', 'group-title', 'Diploma'));
   if (left) m.append(h('div', 'panel', h('p', null, 'Te faltan ' + left + ' lecciones.')));
   else {
-    m.append(h('div', 'diploma', h('p', null, 'La Academia de Ajedrez entrega este'), h('h2', null, 'Diploma de Campeón'), h('p', null, 'a'), h('div', 'name', 'Clemente Contreras López'),
+    m.append(h('div', 'diploma', h('p', null, 'La Academia de Ajedrez entrega este'), h('h2', null, 'Diploma de Campeón'), h('p', null, 'a'), h('div', 'name', 'Clemente'),
       h('p', null, 'por aprender a mover todas las piezas, dar jaque mate y jugar como un verdadero ajedrecista durante sus vacaciones.'),
       h('div', 'sig', 'Con todo el cariño de mamá · ' + new Date().toLocaleDateString('es-CL', { day: 'numeric', month: 'long', year: 'numeric' }))));
     m.append(window.self === window.top ? h('div', 'row no-print', { style: 'justify-content:center;margin-top:12px' }, h('button', { class: 'btn primary', onclick: () => print() }, ico('print'), 'Imprimir diploma')) : h('span'));
@@ -6710,7 +6744,7 @@ function route() {
     else if (r === 'plan') pagePlan();
     else pageHome();
   } catch (e) { console.error(e); m.append(h('p', null, 'Algo salió mal en esta página. ' + e.message)); }
-  m.append(h('p', 'footer', 'Hecho con amor para ', h('b', null, 'Clemente Contreras López'), '.'));
+  m.append(h('p', 'footer', 'Hecho con amor para ', h('b', null, 'Clemente'), '.'));
   window.scrollTo(0, 0);
 }
 
@@ -6728,7 +6762,7 @@ function boot() {
   addEventListener('touchend', unlock, true); addEventListener('pointerdown', unlock, true);
   route();
 }
-document.addEventListener('DOMContentLoaded', boot);
+document.addEventListener('DOMContentLoaded', () => Entrada.pide('Ajedrez con Clemente', pieceImg('wN').outerHTML, boot));
 
 </script>
 </body>
