@@ -371,6 +371,16 @@ body { touch-action: manipulation; }
 #nube, #inst { display: grid; gap: 8px; justify-items: start; padding: 12px 0; border-top: 1px solid var(--line); }
 #nube label { width: 100%; }
 .clave { padding: 10px; border-radius: 10px; border: 1.5px solid var(--line); font: inherit; font-size: 16px; width: 100%; }
+.hoy { margin: 0 0 22px; }
+.hoy-top { display: flex; align-items: center; justify-content: space-between; gap: 12px 18px; flex-wrap: wrap; }
+.hoy h2 { font-size: 24px; font-weight: 700; color: var(--night); }
+.hoy .racha { color: var(--ink-soft); font-weight: 600; font-size: 14.5px; }
+.hoy .btn { background: var(--gold); color: var(--night); font-size: 17px; padding: 14px 20px; }
+.hoy .btn:hover { background: #FFC61A; }
+.hoy .tasks { margin-top: 14px; }
+.hoy .box { font-weight: 700; font-size: 14px; color: var(--night); }
+.hoy .ahora a { box-shadow: inset 0 0 0 2px var(--gold); }
+@media (max-width: 760px) { .hoy .btn { width: 100%; justify-content: space-between; } }
 
 </style>
 <script>if("serviceWorker" in navigator){addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))}if(navigator.storage&&navigator.storage.persist){navigator.storage.persist().catch(()=>{})}</script>
@@ -5908,6 +5918,31 @@ function head(title, text, backHref, backLabel) {
 function starsRow(n, max = 3) { const r = h('span', 'st'); for (let i = 0; i < max; i++) r.append(STAR_SVG(i < n ? '#F2B705' : 'rgba(255,255,255,.22)')); return r; }
 const lessonStars = id => (Store.data.lessons[id] || 0);
 
+// ---------- por dónde seguir: se decide con lo que ya hizo ----------
+function proponer() {
+  const D = Store.data, d = Store.day(), hechas = LESSONS.filter(l => D.lessons[l.id]);
+  // lección: la que sigue; cada tres, primero se repasa la que quedó con una estrella; al terminar el camino, lo más flojo y después los finales
+  const floja = n => hechas.find(l => D.lessons[l.id] <= n), sigue = LESSONS.find(l => !D.lessons[l.id]), rep = sigue ? hechas.length % 3 === 0 && floja(1) : floja(2), fin = ENDGAMES.find(e => !D.endgames[e.id]);
+  const lec = rep ? ['Repasar: ' + rep.title, '#leccion/' + rep.id] : sigue ? ['Lección: ' + sigue.title, '#leccion/' + sigue.id] : fin ? ['Final: ' + fin.name, '#final/' + fin.id] : ['Repasar: ' + LESSONS[0].title, '#leccion/' + LESSONS[0].id];
+  // ejercicios: una clase se abre cuando ya vio la lección que necesita
+  const abre = [['jaque', 'salir'], ['defensa', 'mate'], ['mate1', 'mate'], ['tactica', 'horquilla'], ['mate2', 'horquilla'], ['partidas', 'descubierto']], libre = c => PUZZLES.find(p => p.cat === c && !D.puzzles[p.id]);
+  const cat = abre.filter(([c, l]) => D.lessons[l] && libre(c)).map(x => x[0])[0], p = cat && libre(cat);
+  // mientras no conoce el jaque, en vez de ejercicios va una segunda lección
+  const eje = !D.lessons.salir ? ['Otra lección' + (d.lessons || !sigue ? ': ' + (sigue || LESSONS[0]).title : ''), '#leccion/' + (sigue || LESSONS[0]).id] : [(p ? PUZZLE_CATS.find(c => c.id === cat).name : 'Ejercicios') + ' (' + Math.min(d.puzzles, 3) + ' de 3)', p ? '#ejercicio/' + p.id : '#ejercicios'];
+  // partida: sube de nivel después de ganar dos veces en el mismo
+  const gan = LEVELS.map((_, k) => D.wins[k] || 0), alto = gan.reduce((a, n, k) => n ? k : a, 0), niv = Math.min(LEVELS.length - 1, gan[alto] >= 2 ? alto + 1 : alto);
+  const extra = [[MATES, 'mates', '#mate/', 'Mate famoso: '], [OPENINGS, 'openings', '#apertura/', 'Apertura: '], [TRAPS, 'traps', '#trampa/', 'Trampa: '], [GAMES, 'games', '#partida/', 'Partida famosa: ']].map(([l, k, h, t]) => { const x = l.filter(o => !D[k][o.id]).sort((a, b) => (a.level || 1) - (b.level || 1))[0]; return x && { n: Object.keys(D[k]).length, t: t + x.name, h: h + x.id }; }).filter(Boolean).sort((a, b) => a.n - b.n)[0];
+  return { tareas: [{ ok: d.lessons > 0, n: 'Lección', t: lec[0], h: lec[1] }, { ok: d.puzzles >= 3 || d.lessons >= 2, n: D.lessons.salir ? 'Ejercicios' : 'Otra lección', t: eje[0], h: eje[1] }, { ok: d.games > 0, n: 'Partida', t: 'Partida, nivel ' + LEVELS[niv].name, h: '#jugar/' + niv }], extra };
+}
+function hoyView() {
+  const { tareas, extra } = proponer(), k = tareas.findIndex(t => !t.ok), ya = tareas.filter(t => t.ok).length, r = streak();
+  const sig = k >= 0 ? tareas[k] : extra;
+  return h('section', 'panel hoy',
+    h('div', 'hoy-top', h('div', null, h('h2', null, k < 0 ? '¡Misión cumplida!' : ya ? 'Sigue por aquí' : 'Empieza por aquí'), r > 1 ? h('p', 'racha', r + ' días seguidos') : null),
+      sig ? h('a', { class: 'btn primary', href: sig.h }, sig.t.replace(/ \(\d de 3\)$/, ''), ico('next')) : null),
+    h('ul', 'tasks', tareas.map((t, i) => h('li', (t.ok ? 'ok' : '') + (i === k ? ' ahora' : ''), h('a', { href: t.h }, h('span', 'box', t.ok ? ico('check') : String(i + 1)), h('span', null, t.ok ? t.n : t.t))))));
+}
+
 // ---------- INICIO ----------
 function pageHome() {
   setNav('inicio');
@@ -5923,6 +5958,7 @@ function pageHome() {
         stat(doneCount + '/' + LESSONS.length, 'lecciones', pieceImg('wK')),
         stat(starTotal, 'estrellas', STAR_SVG('#F2B705')),
         stat(Object.keys(Store.data.puzzles).length, 'ejercicios', ico('puzzle'))))));
+  m.append(hoyView());
   const nextIdx = LESSONS.findIndex(l => !lessonStars(l.id));
   const path = h('div', 'path');
   LESSONS.forEach((l, i) => {
@@ -5931,16 +5967,6 @@ function pageHome() {
       h('span', 'medal', h('span', 'num', String(i + 1)), icon), h('span', 't', l.title), starsRow(lessonStars(l.id))));
   });
   m.append(h('section', 'path-wrap', h('div', 'path-head', h('h2', null, 'El camino del campeón')), path));
-  // misión
-  const d = Store.day();
-  const nextLesson = LESSONS[nextIdx >= 0 ? nextIdx : 0];
-  const task = (ok, label, href) => h('li', ok ? 'ok' : '', h('a', { href }, h('span', 'box', ok ? ico('check') : ''), label, h('span', 'go', ok ? '¡Listo!' : 'Ir')));
-  m.append(h('div', 'mission one',
-    h('div', 'panel', h('h3', null, 'Tu misión de hoy'),
-      h('ul', 'tasks',
-        task(d.lessons > 0, 'Una lección: ' + nextLesson.title, '#leccion/' + nextLesson.id),
-        task(d.puzzles >= 3, 'Tres ejercicios (' + Math.min(d.puzzles, 3) + ' de 3)', '#ejercicios'),
-        task(d.games > 0, 'Una partida contra la compu', '#jugar')))));
   const secs = [
     ['#mates', 'wQ', 'Mates y trampas', 'Pastor, pasillo, Legal, la coz y más'],
     ['#aperturas', 'wN', 'Aperturas', 'Formas de empezar la partida'],
@@ -6409,10 +6435,11 @@ const LEVELS = [
   { name: 'Torre', desc: 'Medio', p: 'wR' },
   { name: 'Dama', desc: 'Difícil', p: 'wQ' }
 ];
-function pagePlay() {
+function pagePlay(nivel) {
   setNav('jugar');
   const m = main();
   const cfg = Object.assign({ color: 'w', level: 1, friend: false }, Store.data.playCfg || {});
+  if (LEVELS[nivel]) { cfg.level = +nivel; cfg.friend = false; }
   m.append(head('Jugar una partida', null));
   const { boardCol, side } = stageLayout(m);
   const capTop = h('div', 'captured'), capBot = h('div', 'captured');
@@ -6581,7 +6608,7 @@ const TROPHIES = [
   { name: 'Racha de 7 días', desc: 'Misión 7 días seguidos', ok: () => streak() >= 7 },
   { name: 'Campeón del camino', desc: 'Todas las lecciones', ok: d => LESSONS.every(l => d.lessons[l.id]) }
 ];
-const dayOk = d => d && d.lessons > 0 && d.puzzles >= 3 && d.games > 0;
+const dayOk = d => d && d.lessons > 0 && (d.puzzles >= 3 || d.lessons >= 2) && d.games > 0;
 function streak() {
   let n = 0; const d = new Date();
   if (!dayOk(Store.data.days[todayKey(d)])) d.setDate(d.getDate() - 1);
@@ -6595,14 +6622,9 @@ function pagePlan() {
   const cal = h('div', 'cal');
   const start = new Date(); start.setDate(start.getDate() - 27);
   for (let i = 0; i < 28; i++) { const d = new Date(start); d.setDate(start.getDate() + i); const k = todayKey(d); cal.append(h('div', (dayOk(Store.data.days[k]) ? 'ok ' : '') + (i === 27 ? 'today' : ''), dayOk(Store.data.days[k]) ? ico('star') : String(d.getDate()))); }
-  const d = Store.day();
-  m.append(h('div', 'mission',
-    h('div', 'panel', h('h3', null, 'Misión de hoy'), h('ul', 'tasks',
-      h('li', d.lessons ? 'ok' : '', h('a', { href: '#inicio' }, h('span', 'box', d.lessons ? ico('check') : ''), 'Una lección del camino')),
-      h('li', d.puzzles >= 3 ? 'ok' : '', h('a', { href: '#ejercicios' }, h('span', 'box', d.puzzles >= 3 ? ico('check') : ''), 'Tres ejercicios (' + Math.min(3, d.puzzles) + ' de 3)')),
-      h('li', d.games ? 'ok' : '', h('a', { href: '#jugar' }, h('span', 'box', d.games ? ico('check') : ''), 'Una partida contra la compu'))),
-      h('p', { style: 'margin-top:12px;font-weight:700;color:var(--felt)' }, 'Racha: ' + streak() + (streak() === 1 ? ' día seguido' : ' días seguidos'))),
-    h('div', 'panel', h('h3', null, 'Últimas cuatro semanas'), cal)));
+  m.append(hoyView());
+  m.append(h('div', 'mission one',
+    h('div', 'panel', h('h3', null, 'Últimas cuatro semanas'), h('p', { style: 'margin-bottom:10px;font-weight:700;color:var(--felt)' }, 'Racha: ' + streak() + (streak() === 1 ? ' día seguido' : ' días seguidos')), cal)));
   m.append(h('h2', 'group-title', 'Mis trofeos'));
   m.append(h('div', 'trophies', TROPHIES.map(t => { const on = !!t.ok(Store.data); const s = ico('trophy'); s.style.color = on ? '#F2B705' : '#B8C2D3'; return h('div', 'trophy' + (on ? ' on' : ''), s, h('b', null, t.name), h('small', null, t.desc)); })));
   const left = LESSONS.filter(l => !Store.data.lessons[l.id]).length;
@@ -6668,7 +6690,7 @@ function route() {
     else if (r === 'partida' && find(GAMES, id)) pageGame(find(GAMES, id));
     else if (r === 'ejercicios') pagePuzzles(id && PUZZLE_CATS.find(c => c.id === id) ? id : 'mate1');
     else if (r === 'ejercicio' && find(PUZZLES, id)) pagePuzzle(find(PUZZLES, id));
-    else if (r === 'jugar') pagePlay();
+    else if (r === 'jugar') pagePlay(id);
     else if (r === 'plan') pagePlan();
     else pageHome();
   } catch (e) { console.error(e); m.append(h('p', null, 'Algo salió mal en esta página. ' + e.message)); }
